@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NozzleForge — Parametric 3D Printer Extruder Tip Designer</title>
+  <style>
+    :root {
+      --bg-app: #0c1017;
+      --bg-panel: #131923;
+      --bg-card: #19212e;
+      --bg-input: #0e131c;
+      --border: #273244;
+      --border-strong: #394a63;
+      --text: #e6edf7;
+      --text-muted: #8b9bb4;
+      --text-dim: #5d6e87;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --crit: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      display: grid;
+      place-items: center;
+      color: #061018;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    input[type="text"], select, input[type="number"], textarea {
+      background: var(--bg-input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: var(--sans);
+    }
+    input[type="number"], .mono { font-family: var(--mono); }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    button:hover { border-color: var(--accent); background: #1e293b; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .seg button {
+      border: none;
+      border-radius: 0;
+      padding: 5px 9px;
+      font-family: var(--mono);
+    }
+    .seg button.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Dropdown Export Menu */
+    .dropdown { position: relative; }
+    .dropdown-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      min-width: 240px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+      z-index: 50;
+      padding: 4px;
+    }
+    .dropdown.open .dropdown-menu { display: block; }
+    .dropdown-menu button {
+      width: 100%;
+      justify-content: flex-start;
+      border: none;
+      background: transparent;
+      border-radius: 4px;
+      padding: 7px 10px;
+    }
+    .dropdown-menu button:hover { background: var(--bg-card); }
+    .menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    /* Workspace */
+    .workspace {
+      height: calc(100% - 52px);
+      display: grid;
+      grid-template-columns: 326px 1fr 330px;
+    }
+    .rail, .inspector {
+      background: var(--bg-panel);
+      overflow-y: auto;
+      padding: 10px;
+    }
+    .rail { border-right: 1px solid var(--border); }
+    .inspector { border-left: 1px solid var(--border); }
+
+    /* Collapsible Sections */
+    details.sec {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    details.sec > summary {
+      padding: 9px 11px;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--accent);
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    details.sec > summary::-webkit-details-marker { display: none; }
+    .sec-body { padding: 4px 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+
+    .param-row {
+      display: grid;
+      grid-template-columns: 1fr 112px;
+      align-items: center;
+      gap: 8px;
+    }
+    .param-row label { font-size: 12px; color: var(--text); }
+    .param-row .sub { font-size: 10px; color: var(--text-muted); display: block; }
+    .slider-wrap { display: flex; flex-direction: column; gap: 3px; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .check-row input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    .thread-meta {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      line-height: 1.4;
+    }
+
+    /* Center Viewport */
+    .viewport {
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(56,189,248,0.05), transparent 60%),
+        linear-gradient(to right, rgba(148,163,184,0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148,163,184,0.06) 1px, transparent 1px);
+      background-size: auto, 24px 24px, 24px 24px;
+      position: relative;
+      min-width: 0;
+    }
+    .vp-bar {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(19, 25, 35, 0.85);
+      backdrop-filter: blur(6px);
+    }
+    .tabs { display: flex; gap: 4px; }
+    .tabs button {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+    }
+    .tabs button.active {
+      color: var(--text);
+      background: var(--bg-card);
+      border-color: var(--border-strong);
+    }
+    .vp-canvas-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    #svgViewport, #threeContainer, #fallbackCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .vp-hud {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      background: rgba(12, 16, 23, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 8px;
+      pointer-events: none;
+    }
+
+    /* Right Inspector */
+    .ins-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 11px;
+      margin-bottom: 10px;
+    }
+    .ins-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .metric {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 7px 8px;
+    }
+    .metric .k { font-size: 10px; color: var(--text-muted); }
+    .metric .v { font-family: var(--mono); font-size: 13px; font-weight: 600; margin-top: 2px; }
+
+    .alert-list { display: flex; flex-direction: column; gap: 6px; }
+    .alert {
+      border-radius: 5px;
+      padding: 7px 9px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      border-left: 3px solid var(--ok);
+      background: rgba(34, 197, 94, 0.08);
+    }
+    .alert.warn { border-left-color: var(--warn); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .alert.crit { border-left-color: var(--crit); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+
+    pre.code-box {
+      margin: 0;
+      padding: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.4;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .mat-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 7px 8px;
+      line-height: 1.45;
+    }
+
+    /* Print Spec Sheet */
+    #printSheet { display: none; }
+    @media print {
+      body { overflow: visible; background: #fff; color: #000; }
+      .topbar, .workspace { display: none !important; }
+      #printSheet {
+        display: block;
+        padding: 20px;
+        font-family: var(--sans);
+      }
+      #printSheet h1 { margin: 0 0 6px; font-size: 22px; }
+      #printSheet table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
+      #printSheet th, #printSheet td { border: 1px solid #999; padding: 6px 8px; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">NF</div>
+      <span>NozzleForge</span>
+      <input id="projectName" type="text" value="Custom Nozzle v1" style="width:160px;" aria-label="Project Name" />
+    </div>
+    <div class="top-controls">
+      <select id="presetSelect" aria-label="Presets">
+        <option value="mk8_brass_04">MK8 Brass 0.4mm</option>
+        <option value="v6_hf_06">V6 High-Flow 0.6mm</option>
+        <option value="cht_split_04">CHT-Style Split 0.4mm</option>
+        <option value="abrasive_hard_08">Abrasive Hardened 0.8mm</option>
+        <option value="micro_02">Micro Detail 0.2mm</option>
+        <option value="paste_15">Paste/Clay Wide 1.5mm</option>
+      </select>
+      <div class="seg" role="group" aria-label="Units">
+        <button id="unitMm" class="active" type="button">mm</button>
+        <button id="unitIn" type="button">in</button>
+      </div>
+      <button id="resetBtn" type="button">Reset</button>
+      <button id="importJsonBtn" type="button">Import JSON</button>
+      <input id="jsonFileInput" type="file" accept=".json,application/json" hidden />
+      <div class="dropdown" id="exportDropdown">
+        <button id="exportToggle" class="primary" type="button">Export ▾</button>
+        <div class="dropdown-menu">
+          <button type="button" data-export="scad">OpenSCAD (.scad Parametric)</button>
+          <div class="menu-sep"></div>
+          <button type="button" data-export="stl-bin">STL (Binary, Watertight)</button>
+          <button type="button" data-export="stl-asc">STL (ASCII, Watertight)</button>
+          <button type="button" data-export="svg">SVG Blueprint + Callouts</button>
+          <button type="button" data-export="dxf">DXF Profile (R12 Polyline)</button>
+          <button type="button" data-export="csv">CSV Dimension Table</button>
+          <button type="button" data-export="json">JSON Spec Sheet</button>
+          <button type="button" data-export="print">Printable Spec Sheet</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3-Column Workspace -->
+  <main class="workspace">
+    <!-- Left Parameter Rail -->
+    <aside class="rail">
+      <details class="sec" open>
+        <summary>Thread &amp; Mount</summary>
+        <div class="sec-body">
+          <div class="param-row">
+            <label for="threadStandard">Standard</label>
+            <select id="threadStandard">
+              <optgroup label="Metric Extruder Standards">
+                <option value="m6x10">M6 x 1.0 (MK8 / Creality)</option>
+                <option value="m6x075">M6 x 0.75 (V6 / Revo-style)</option>
+                <option value="m8x10">M8 x 1.0 (Large Format)</option>
+                <option value="m10x125">M10 x 1.25 (Pellet / High-Flow)</option>
+                <option value="mk10">MK10 (M7 x 1.0)</option>
+              </optgroup>
+              <optgroup label="Thread Profiles">
+                <option value="unc_1_4_20">1/4"-20 UNC (Imperial)</option>
+                <option value="acme_tr8_15">Tr8 x 1.5 (Acme / Trapezoidal)</option>
+                <option value="bsp_g1_8">G 1/8-28 BSPP (Pipe)</option>
+                <option value="custom">Spider/Proprietary Custom</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="param-row">
+            <label for="threadForm">Thread Form</label>
+            <select id="threadForm">
+              <option value="metric_iso">ISO Metric (60°)</option>
+              <option value="unified_unc">Unified / UN (60°)</option>
+              <option value="acme">Acme / Trapezoidal (29°)</option>
+              <option value="bspp">BSPP / Whitworth (55°)</option>
+              <option value="buttress">Buttress (7°/45°)</option>
+            </select>
+          </div>
+          <div class="thread-meta" id="threadMeta"></div>
+          <div class="param-row">
+            <label for="threadMajor">Major OD <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="threadMajorNum" type="number" step="0.05" />
+              <input id="threadMajor" type="range" min="4.0" max="14.0" step="0.05" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="threadPitch">Pitch <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="threadPitchNum" type="number" step="0.05" />
+              <input id="threadPitch" type="range" min="0.5" max="2.5" step="0.05" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="threadLen">Thread Length <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="threadLenNum" type="number" step="0.1" />
+              <input id="threadLen" type="range" min="2.0" max="16.0" step="0.1" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="neckRelief">Neck Relief <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="neckReliefNum" type="number" step="0.1" />
+              <input id="neckRelief" type="range" min="0.0" max="4.0" step="0.1" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="hexSize">Wrench Hex AF <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="hexSizeNum" type="number" step="0.1" />
+              <input id="hexSize" type="range" min="5.0" max="16.0" step="0.1" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="hexHeight">Hex Flat Height <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="hexHeightNum" type="number" step="0.1" />
+              <input id="hexHeight" type="range" min="1.5" max="8.0" step="0.1" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec" open>
+        <summary>Orifice &amp; Tip Geometry</summary>
+        <div class="sec-body">
+          <div class="param-row">
+            <label for="orificeDia">Orifice ID <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="orificeDiaNum" type="number" step="0.02" />
+              <input id="orificeDia" type="range" min="0.10" max="3.00" step="0.02" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="landLen">Orifice Land <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="landLenNum" type="number" step="0.05" />
+              <input id="landLen" type="range" min="0.20" max="2.50" step="0.05" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="coneAngle">Tip Cone Angle <span class="sub">deg</span></label>
+            <div class="slider-wrap">
+              <input id="coneAngleNum" type="number" step="1" />
+              <input id="coneAngle" type="range" min="30" max="120" step="1" />
+            </div>
+          </div>
+          <div class="check-row">
+            <label for="tipFlatOverrideToggle">Manual Tip Flat OD</label>
+            <input id="tipFlatOverrideToggle" type="checkbox" />
+          </div>
+          <div class="param-row">
+            <label for="tipFlatOd">Tip Flat OD <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="tipFlatOdNum" type="number" step="0.05" />
+              <input id="tipFlatOd" type="range" min="0.4" max="4.5" step="0.05" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="overallLen">Overall Length <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="overallLenNum" type="number" step="0.2" />
+              <input id="overallLen" type="range" min="8.0" max="35.0" step="0.2" />
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec" open>
+        <summary>Internal Flow &amp; Materials</summary>
+        <div class="sec-body">
+          <div class="param-row">
+            <label for="taperAngle">Internal Taper <span class="sub">deg</span></label>
+            <div class="slider-wrap">
+              <input id="taperAngleNum" type="number" step="1" />
+              <input id="taperAngle" type="range" min="15" max="90" step="1" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="boreDia">Melt Bore ID <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="boreDiaNum" type="number" step="0.1" />
+              <input id="boreDia" type="range" min="1.2" max="5.0" step="0.1" />
+            </div>
+          </div>
+          <div class="param-row">
+            <label for="boreDepth">Melt Bore Depth <span class="sub" data-unit-lbl>mm</span></label>
+            <div class="slider-wrap">
+              <input id="boreDepthNum" type="number" step="0.2" />
+              <input id="boreDepth" type="range" min="2.0" max="24.0" step="0.2" />
+            </div>
+          </div>
+          <div class="check-row">
+            <label for="splitVanes">Multi-Channel / Vane Insert</label>
+            <input id="splitVanes" type="checkbox" />
+          </div>
+          <div class="param-row">
+            <label for="vaneCount">Vane Channels</label>
+            <select id="vaneCount">
+              <option value="2">2 Channels</option>
+              <option value="3" selected>3 Channels (CHT)</option>
+              <option value="4">4 Channels</option>
+            </select>
+          </div>
+          <div class="param-row">
+            <label for="surfaceFinish">Surface Finish</label>
+            <select id="surfaceFinish">
+              <option value="As-Machined">As-Machined</option>
+              <option value="EDM">EDM</option>
+              <option value="Polished">Polished</option>
+              <option value="DLC/PTFE Coated">DLC/PTFE Coated</option>
+            </select>
+          </div>
+          <div class="param-row">
+            <label for="material">Material</label>
+            <select id="material">
+              <option value="brass">C36000 Brass</option>
+              <option value="copper">Tellurium Copper</option>
+              <option value="tool_steel">Hardened Tool Steel</option>
+              <option value="tungsten">Tungsten Carbide</option>
+              <option value="ruby">Ruby-Tipped</option>
+              <option value="stainless">Stainless Steel</option>
+            </select>
+          </div>
+          <div class="mat-meta" id="materialMeta"></div>
+          <div class="param-row">
+            <label for="latheSegs">Mesh Segments</label>
+            <select id="latheSegs">
+              <option value="32">32 (Fast)</option>
+              <option value="64" selected>64 (Balanced)</option>
+              <option value="96">96 (Fine)</option>
+              <option value="128">128 (Ultra)</option>
+            </select>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec">
+        <summary>Manufacturing Notes</summary>
+        <div class="sec-body">
+          <textarea id="mfgNotes" rows="4" placeholder="Torque spec, filament class, EDM/lathe notes..."></textarea>
+        </div>
+      </details>
+    </aside>
+
+    <!-- Center Viewport -->
+    <section class="viewport">
+      <div class="vp-bar">
+        <div class="tabs">
+          <button id="tabSvg" class="active" type="button">Cross-Section (SVG)</button>
+          <button id="tab3d" type="button">3D Orbit View</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="toggleWireBtn" type="button" style="display:none;">Wireframe: OFF</button>
+          <button id="resetCamBtn" type="button" style="display:none;">Reset Camera</button>
+        </div>
+      </div>
+      <div class="vp-canvas-wrap">
+        <svg id="svgViewport" viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="threeContainer" style="display:none;"></div>
+        <canvas id="fallbackCanvas" style="display:none;"></canvas>
+        <div class="vp-hud" id="hudReadout">READY</div>
+      </div>
+    </section>
+
+    <!-- Right Inspector -->
+    <aside class="inspector">
+      <div class="ins-card">
+        <div class="ins-title">Engineering Metrics</div>
+        <div class="metrics-grid" id="metricsGrid"></div>
+      </div>
+      <div class="ins-card">
+        <div class="ins-title">DFM &amp; Thermal Advisories</div>
+        <div class="alert-list" id="alertsList"></div>
+      </div>
+      <div class="ins-card">
+        <div class="ins-title">Slicer / G-Code Snippet</div>
+        <pre class="code-box" id="gcodeSnippet"></pre>
+      </div>
+    </aside>
+  </main>
+
+  <div id="printSheet"></div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      // ---------- Material Metadata ----------
+      const MATERIALS = {
+        brass:      { name: "C36000 Brass",       k: 115, hardness: "HB 100-120", maxTemp: 300, machinability: "95% (Benchmark)", abrasiveSafe: false, color: "#eab308", density: 8.50 },
+        copper:     { name: "Tellurium Copper",   k: 350, hardness: "HRB 45-55",  maxTemp: 500, machinability: "85% (Good)",      abrasiveSafe: false, color: "#ea580c", density: 8.94 },
+        tool_steel: { name: "Hardened Tool Steel", k: 26, hardness: "HRC 58-62",  maxTemp: 450, machinability: "40% (Moderate)",  abrasiveSafe: true,  color: "#64748b", density: 7.80 },
+        tungsten:   { name: "Tungsten Carbide",   k: 84,  hardness: "HRA 90+",    maxTemp: 550, machinability: "15% (Grind/EDM)", abrasiveSafe: true,  color: "#475569", density: 15.6 },
+        ruby:       { name: "Ruby-Tipped",        k: 40,  hardness: "Mohs 9 Tip", maxTemp: 450, machinability: "30% (Insert)",    abrasiveSafe: true,  color: "#e11d48", density: 8.50 },
+        stainless:  { name: "Stainless Steel",    k: 16,  hardness: "HRB 85-95",  maxTemp: 500, machinability: "45% (Work-hard)", abrasiveSafe: true,  color: "#94a3b8", density: 7.90 }
+      };
+
+      // ---------- Screw Thread Standards & Forms ----------
+      const THREAD_FORMS = {
+        metric_iso:  { label: "ISO Metric (60°)",        depthFactor: 0.541, flankAngleDeg: 60 },
+        unified_unc: { label: "Unified / UN (60°)",       depthFactor: 0.541, flankAngleDeg: 60 },
+        acme:        { label: "Acme / Trapezoidal (29°)", depthFactor: 0.500, flankAngleDeg: 29 },
+        bspp:        { label: "BSPP / Whitworth (55°)",   depthFactor: 0.640, flankAngleDeg: 55 },
+        buttress:    { label: "Buttress (7°/45°)",        depthFactor: 0.600, flankAngleDeg: 45 }
+      };
+
+      const THREAD_PRESETS = {
+        m6x10:      { label: "M6 x 1.0",       form: "metric_iso",  threadMajor: 6.00,  threadPitch: 1.00,  threadLen: 5.0, neckRelief: 0.8, hexSize: 8.0,  hexHeight: 3.0 },
+        m6x075:     { label: "M6 x 0.75",      form: "metric_iso",  threadMajor: 6.00,  threadPitch: 0.75,  threadLen: 5.2, neckRelief: 0.8, hexSize: 7.0,  hexHeight: 3.0 },
+        m8x10:      { label: "M8 x 1.0",       form: "metric_iso",  threadMajor: 8.00,  threadPitch: 1.00,  threadLen: 6.5, neckRelief: 1.0, hexSize: 10.0, hexHeight: 3.5 },
+        m10x125:    { label: "M10 x 1.25",     form: "metric_iso",  threadMajor: 10.00, threadPitch: 1.25,  threadLen: 8.0, neckRelief: 1.2, hexSize: 12.0, hexHeight: 4.0 },
+        mk10:       { label: "MK10 (M7x1.0)",  form: "metric_iso",  threadMajor: 7.00,  threadPitch: 1.00,  threadLen: 6.0, neckRelief: 1.0, hexSize: 9.0,  hexHeight: 3.5 },
+        unc_1_4_20: { label: "1/4\"-20 UNC",    form: "unified_unc", threadMajor: 6.35,  threadPitch: 1.27,  threadLen: 6.0, neckRelief: 0.9, hexSize: 8.0,  hexHeight: 3.2 },
+        acme_tr8_15:{ label: "Tr8 x 1.5",      form: "acme",        threadMajor: 8.00,  threadPitch: 1.50,  threadLen: 7.0, neckRelief: 1.2, hexSize: 10.0, hexHeight: 3.8 },
+        bsp_g1_8:   { label: "G 1/8-28 BSPP",  form: "bspp",        threadMajor: 9.728, threadPitch: 0.907, threadLen: 6.5, neckRelief: 1.0, hexSize: 12.0, hexHeight: 3.5 },
+        custom:     { label: "Custom",         form: "metric_iso",  threadMajor: 6.00,  threadPitch: 1.00,  threadLen: 5.0, neckRelief: 0.8, hexSize: 8.0,  hexHeight: 3.0 }
+      };
+
+      const PRESETS = {
+        mk8_brass_04: {
+          projectName: "MK8 Brass 0.4mm", threadStandard: "m6x10", threadForm: "metric_iso", threadMajor: 6.0, threadPitch: 1.0,
+          threadLen: 5.0, neckRelief: 0.8, hexSize: 8.0, hexHeight: 3.0, orificeDia: 0.40, landLen: 0.60,
+          coneAngle: 90, tipFlatOverride: false, tipFlatOd: 1.2, overallLen: 13.0, taperAngle: 60,
+          boreDia: 2.0, boreDepth: 8.0, splitVanes: false, vaneCount: 3, surfaceFinish: "As-Machined",
+          material: "brass", notes: "Standard MK8 brass nozzle for PLA/PETG."
+        },
+        v6_hf_06: {
+          projectName: "V6 High-Flow 0.6mm", threadStandard: "m6x075", threadForm: "metric_iso", threadMajor: 6.0, threadPitch: 0.75,
+          threadLen: 5.2, neckRelief: 0.8, hexSize: 7.0, hexHeight: 3.0, orificeDia: 0.60, landLen: 0.75,
+          coneAngle: 75, tipFlatOverride: false, tipFlatOd: 1.4, overallLen: 16.5, taperAngle: 45,
+          boreDia: 2.4, boreDepth: 11.5, splitVanes: false, vaneCount: 3, surfaceFinish: "Polished",
+          material: "copper", notes: "Extended melt zone on Tellurium Copper for high flow."
+        },
+        cht_split_04: {
+          projectName: "CHT-Style Split 0.4mm", threadStandard: "m6x075", threadForm: "metric_iso", threadMajor: 6.0, threadPitch: 0.75,
+          threadLen: 5.2, neckRelief: 0.8, hexSize: 7.0, hexHeight: 3.0, orificeDia: 0.40, landLen: 0.60,
+          coneAngle: 80, tipFlatOverride: false, tipFlatOd: 1.2, overallLen: 16.0, taperAngle: 50,
+          boreDia: 2.2, boreDepth: 11.0, splitVanes: true, vaneCount: 3, surfaceFinish: "EDM",
+          material: "copper", notes: "3-channel split melt zone to increase heat transfer."
+        },
+        abrasive_hard_08: {
+          projectName: "Abrasive Hardened 0.8mm", threadStandard: "m6x075", threadForm: "metric_iso", threadMajor: 6.0, threadPitch: 0.75,
+          threadLen: 5.2, neckRelief: 0.8, hexSize: 7.0, hexHeight: 3.0, orificeDia: 0.80, landLen: 0.90,
+          coneAngle: 90, tipFlatOverride: false, tipFlatOd: 1.8, overallLen: 15.0, taperAngle: 60,
+          boreDia: 2.2, boreDepth: 9.5, splitVanes: false, vaneCount: 3, surfaceFinish: "DLC/PTFE Coated",
+          material: "tool_steel", notes: "For CF/GF-filled filaments; bump +10C temp."
+        },
+        micro_02: {
+          projectName: "Micro Detail 0.2mm", threadStandard: "m6x075", threadForm: "metric_iso", threadMajor: 6.0, threadPitch: 0.75,
+          threadLen: 5.2, neckRelief: 0.8, hexSize: 7.0, hexHeight: 3.0, orificeDia: 0.20, landLen: 0.40,
+          coneAngle: 60, tipFlatOverride: false, tipFlatOd: 0.8, overallLen: 13.5, taperAngle: 45,
+          boreDia: 1.8, boreDepth: 8.5, splitVanes: false, vaneCount: 3, surfaceFinish: "Polished",
+          material: "brass", notes: "Fine detail tip; keep filament dry and filtered."
+        },
+        paste_15: {
+          projectName: "Paste/Clay Wide 1.5mm", threadStandard: "mk10", threadForm: "metric_iso", threadMajor: 7.0, threadPitch: 1.0,
+          threadLen: 6.0, neckRelief: 1.0, hexSize: 9.0, hexHeight: 3.5, orificeDia: 1.50, landLen: 1.20,
+          coneAngle: 70, tipFlatOverride: false, tipFlatOd: 2.8, overallLen: 22.0, taperAngle: 35,
+          boreDia: 3.8, boreDepth: 15.0, splitVanes: false, vaneCount: 3, surfaceFinish: "DLC/PTFE Coated",
+          material: "stainless", notes: "Wide bore for paste/clay/bio-extrusion."
+        }
+      };
+
+      const STORAGE_KEY = "nozzleforge_spec_v2";
+      let unit = "mm";
+      let state = structuredClone(PRESETS.mk8_brass_04);
+      state.preset = "mk8_brass_04";
+      state.latheSegs = 64;
+
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+      const toDisp = (mm) => unit === "mm" ? mm : mm / 25.4;
+      const fromDisp = (val) => unit === "mm" ? val : val * 25.4;
+      const fmt = (mm, d = 2) => `${toDisp(mm).toFixed(d)} ${unit}`;
+
+      function computeAutoTipFlatOd(s) {
+        const halfCone = (clamp(s.coneAngle, 30, 120) * Math.PI) / 360;
+        const minWall = 0.25;
+        const candidate = s.orificeDia + 2 * minWall + 0.35 * Math.tan(halfCone);
+        return clamp(candidate, s.orificeDia + 0.35, Math.min(s.hexSize * 0.65, 4.5));
+      }
+
+      function sanitizeState(raw) {
+        const s = Object.assign(structuredClone(PRESETS.mk8_brass_04), raw || {});
+        s.projectName = String(s.projectName || "Custom Nozzle").slice(0, 64);
+        s.threadStandard = THREAD_PRESETS[s.threadStandard] ? s.threadStandard : "m6x10";
+        s.threadForm = THREAD_FORMS[s.threadForm] ? s.threadForm : "metric_iso";
+        s.threadMajor = clamp(s.threadMajor, 4.0, 14.0);
+        s.threadPitch = clamp(s.threadPitch, 0.5, 2.5);
+        s.threadLen = clamp(s.threadLen, 2.0, 16.0);
+        s.neckRelief = clamp(s.neckRelief, 0.0, 4.0);
+        s.hexSize = clamp(s.hexSize, 5.0, 16.0);
+        s.hexHeight = clamp(s.hexHeight, 1.5, 8.0);
+        s.orificeDia = clamp(s.orificeDia, 0.10, 3.00);
+        s.landLen = clamp(s.landLen, 0.20, 2.50);
+        s.coneAngle = clamp(s.coneAngle, 30, 120);
+        s.tipFlatOverride = Boolean(s.tipFlatOverride);
+        s.tipFlatOd = s.tipFlatOverride ? clamp(s.tipFlatOd, s.orificeDia + 0.1, 6.0) : computeAutoTipFlatOd(s);
+        s.overallLen = clamp(s.overallLen, 8.0, 35.0);
+        s.taperAngle = clamp(s.taperAngle, 15, 90);
+        s.boreDia = clamp(s.boreDia, 1.2, 5.0);
+        s.boreDepth = clamp(s.boreDepth, 2.0, 24.0);
+        s.splitVanes = Boolean(s.splitVanes);
+        s.vaneCount = [2, 3, 4].includes(Number(s.vaneCount)) ? Number(s.vaneCount) : 3;
+        s.surfaceFinish = ["As-Machined", "EDM", "Polished", "DLC/PTFE Coated"].includes(s.surfaceFinish) ? s.surfaceFinish : "As-Machined";
+        s.material = MATERIALS[s.material] ? s.material : "brass";
+        s.latheSegs = [32, 64, 96, 128].includes(Number(s.latheSegs)) ? Number(s.latheSegs) : 64;
+        s.notes = String(s.notes || "").slice(0, 500);
+        return s;
+      }
+
+      // ---------- Lathe Profile Math (mm, Z from 0 at tip flat up to overallLen) ----------
+      function buildProfile(s) {
+        const form = THREAD_FORMS[s.threadForm] || THREAD_FORMS.metric_iso;
+        const tipR = s.tipFlatOd / 2;
+        const oriR = s.orificeDia / 2;
+        const boreR = Math.min(s.boreDia / 2, s.threadMajor * 0.42);
+        const landZ = Math.min(s.landLen, s.overallLen * 0.25);
+
+        const coneHalf = (s.coneAngle * Math.PI) / 360;
+        const hexOuterR = s.hexSize / (2 * Math.cos(Math.PI / 6));
+        const coneRise = Math.max(1.2, (hexOuterR - tipR) * Math.tan(Math.PI / 2 - coneHalf));
+        const coneTopZ = Math.min(s.overallLen - 3.5, landZ + coneRise);
+
+        const hexBotZ = coneTopZ;
+        const hexTopZ = Math.min(s.overallLen - 1.0, hexBotZ + s.hexHeight);
+        const neckTopZ = Math.min(s.overallLen, hexTopZ + s.neckRelief);
+
+        const threadDepth = s.threadPitch * form.depthFactor;
+        const threadMinorR = Math.max(boreR + 0.35, s.threadMajor / 2 - threadDepth);
+        const threadMajorR = Math.max(threadMinorR + 0.15, s.threadMajor / 2);
+
+        const taperHalf = (s.taperAngle * Math.PI) / 360;
+        const boreBotZ = Math.min(s.overallLen - 2.0, landZ + Math.max(0.8, (boreR - oriR) / Math.tan(taperHalf)));
+
+        // Outer profile uses pitch-cylinder envelope for fast SVG/lathe preview; OpenSCAD generates true helical crests
+        const outer = [
+          [0, 0],
+          [tipR, 0],
+          [hexOuterR, coneTopZ],
+          [hexOuterR, hexTopZ],
+          [threadMinorR, neckTopZ],
+          [threadMajorR, neckTopZ + 0.01],
+          [threadMajorR, s.overallLen],
+          [0, s.overallLen]
+        ];
+
+        const inner = [
+          [boreR, s.overallLen],
+          [boreR, boreBotZ],
+          [oriR, landZ],
+          [oriR, 0]
+        ];
+
+        return {
+          outer, inner, tipR, oriR, boreR,
+          threadMajorR, threadMinorR, threadDepth,
+          coneTopZ, hexBotZ, hexTopZ, neckTopZ, boreBotZ, landZ, form
+        };
+      }
+
+      function computeEngineering(s, prof) {
+        const mat = MATERIALS[s.material];
+        const orificeWall = Math.max(0, prof.tipR - prof.oriR);
+        const threadRootWall = Math.max(0, prof.threadMinorR - prof.boreR);
+        const minWall = Math.min(orificeWall, threadRootWall);
+
+        const boreAspect = s.boreDepth / Math.max(0.1, s.orificeDia);
+        const areaMm2 = Math.PI * Math.pow(s.orificeDia / 2, 2);
+        const vaneBoost = s.splitVanes ? (1 + 0.14 * s.vaneCount) : 1.0;
+        const condFactor = Math.pow(mat.k / 115, 0.35);
+        const flowCeiling = areaMm2 * (s.boreDepth / 8.0) * condFactor * vaneBoost * 38;
+        const massG = (Math.PI * Math.pow(s.threadMajor / 2, 2) * s.overallLen * 0.62 * mat.density) / 1000;
+
+        const alerts = [];
+        if (minWall < 0.25) {
+          alerts.push({ lvl: "crit", msg: `Critical wall thickness (${minWall.toFixed(2)} mm < 0.25 mm) at ${orificeWall < threadRootWall ? "orifice" : "thread root"}.` });
+        }
+        if (boreAspect > 28) {
+          alerts.push({ lvl: "warn", msg: `High bore-to-orifice aspect ratio (${boreAspect.toFixed(1)}:1): drill wander or EDM breakage risk.` });
+        }
+        if (!mat.abrasiveSafe) {
+          alerts.push({ lvl: "warn", msg: `${mat.name} is not rated for carbon/glass-filled filaments; rapid erosion expected.` });
+        }
+        if (s.threadForm === "bspp") {
+          alerts.push({ lvl: "warn", msg: "BSPP threads require a bonded washer or PTFE/face seal; verify hotend seat depth." });
+        }
+        if (mat.k < 35 && s.orificeDia <= 0.45) {
+          alerts.push({ lvl: "warn", msg: `Low thermal conductivity (${mat.k} W/m·K): expect higher nozzle temp offset (+10–15°C) and retraction drag.` });
+        }
+        if (alerts.length === 0) {
+          alerts.push({ lvl: "ok", msg: "Geometry & material checks nominal for standard extrusion." });
+        }
+
+        return { orificeWall, threadRootWall, minWall, boreAspect, flowCeiling, massG, alerts, mat };
+      }
+
+      // ---------- SVG Cross-Section Renderer ----------
+      function renderSvg() {
+        const svg = document.getElementById("svgViewport");
+        const prof = buildProfile(state);
+        const cx = 450, scale = 19, baseY = 510;
+        const toPt = (r, z) => `${(cx + r * scale).toFixed(1)},${(baseY - z * scale).toFixed(1)}`;
+        const toPtL = (r, z) => `${(cx - r * scale).toFixed(1)},${(baseY - z * scale).toFixed(1)}`;
+
+        const rightPoly = prof.outer.map(([r, z]) => toPt(r, z)).join(" ");
+        const leftPoly = prof.outer.slice().reverse().map(([r, z]) => toPtL(r, z)).join(" ");
+        const innerR = prof.inner.map(([r, z]) => toPt(r, z)).join(" ");
+        const innerL = prof.inner.slice().reverse().map(([r, z]) => toPtL(r, z)).join(" ");
+
+        // Visual thread teeth along shank
+        let teeth = "";
+        const startZ = prof.neckTopZ;
+        const endZ = Math.max(startZ + state.threadPitch, state.overallLen - 0.3);
+        const crestHalf = state.threadPitch * (state.threadForm === "acme" ? 0.18 : 0.08);
+        for (let z = startZ + state.threadPitch * 0.5; z < endZ; z += state.threadPitch) {
+          const z0 = z - crestHalf, z1 = z + crestHalf;
+          const yBot = baseY - z0 * scale, yTop = baseY - z1 * scale;
+          const xCrestR = cx + prof.threadMajorR * scale, xRootR = cx + prof.threadMinorR * scale;
+          const xCrestL = cx - prof.threadMajorR * scale, xRootL = cx - prof.threadMinorR * scale;
+          teeth += `<polygon points="${xRootR},${yBot} ${xCrestR},${(yBot + yTop) / 2} ${xRootR},${yTop}" fill="#38bdf8" fill-opacity="0.35"/>`;
+          teeth += `<polygon points="${xRootL},${yBot} ${xCrestL},${(yBot + yTop) / 2} ${xRootL},${yTop}" fill="#38bdf8" fill-opacity="0.35"/>`;
+        }
+
+        svg.innerHTML = `
+          <defs>
+            <pattern id="hatch" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1.2" />
+            </pattern>
+          </defs>
+          <line x1="${cx}" y1="30" x2="${cx}" y2="565" stroke="#475569" stroke-dasharray="6 4" stroke-width="1" />
+          <polygon points="${rightPoly}" fill="url(#hatch)" stroke="#38bdf8" stroke-width="2" />
+          <polygon points="${leftPoly}" fill="url(#hatch)" stroke="#38bdf8" stroke-width="2" />
+          ${teeth}
+          <polygon points="${innerR}" fill="#0c1017" stroke="#f59e0b" stroke-width="1.6" />
+          <polygon points="${innerL}" fill="#0c1017" stroke="#f59e0b" stroke-width="1.6" />
+          <line x1="${cx - 190}" y1="${baseY - prof.landZ * scale}" x2="${cx + 190}" y2="${baseY - prof.landZ * scale}" stroke="#22c55e" stroke-opacity="0.45" stroke-dasharray="3 3" />
+          <text x="${cx + 200}" y="${baseY - prof.landZ * scale + 4}" fill="#86efac" font-size="11" font-family="monospace">LAND ${fmt(prof.landZ)}</text>
+          <text x="${cx + 200}" y="${baseY - state.overallLen * scale + 4}" fill="#94a3b8" font-size="11" font-family="monospace">L=${fmt(state.overallLen)}</text>
+          <text x="${cx}" y="${baseY + 26}" text-anchor="middle" fill="#e2e8f0" font-size="12" font-family="monospace">${THREAD_PRESETS[state.threadStandard]?.label || "Custom"} (${prof.form.label}) · Ø ${fmt(state.orificeDia)} · ${MATERIALS[state.material].name}</text>
+        `;
+      }
+
+      // ---------- OpenSCAD (.scad) Parametric Exporter ----------
+      function generateOpenScad(s) {
+        const prof = buildProfile(s);
+        const threadLen = Math.max(1.0, s.overallLen - prof.neckTopZ);
+        const flank = prof.form.flankAngleDeg;
+        const threadDepth = prof.form.depthFactor * s.threadPitch;
+        const safeName = s.projectName.replace(/[^a-zA-Z0-9_]/g, "_") || "NozzleForge_Tip";
+
+        return `// =====================================================================
+// NozzleForge Parametric OpenSCAD Export
+// Project:         ${s.projectName}
+// Thread Standard: ${THREAD_PRESETS[s.threadStandard]?.label || "Custom"}
+// Thread Form:     ${prof.form.label}
+// Material:        ${MATERIALS[s.material].name} (${s.surfaceFinish})
+// Generated:       ${new Date().toISOString()}
+// =====================================================================
+
+/* [Parameters - Editable in OpenSCAD Customizer] */
+orifice_id       = ${s.orificeDia.toFixed(3)};       // mm
+land_length      = ${s.landLen.toFixed(3)};          // mm
+tip_cone_angle   = ${s.coneAngle.toFixed(1)};          // deg (included)
+tip_flat_od      = ${s.tipFlatOd.toFixed(3)};        // mm
+overall_length   = ${s.overallLen.toFixed(3)};       // mm
+
+hex_af           = ${s.hexSize.toFixed(3)};          // mm (across flats)
+hex_height       = ${s.hexHeight.toFixed(3)};        // mm
+neck_relief      = ${s.neckRelief.toFixed(3)};       // mm
+thread_major_od  = ${s.threadMajor.toFixed(3)};      // mm
+thread_pitch     = ${s.threadPitch.toFixed(4)};      // mm
+thread_length    = ${threadLen.toFixed(3)};          // mm
+thread_depth     = ${threadDepth.toFixed(4)};        // mm
+thread_flank_deg = ${flank.toFixed(1)};              // deg
+
+bore_id          = ${s.boreDia.toFixed(3)};          // mm
+bore_depth       = ${s.boreDepth.toFixed(3)};        // mm
+taper_angle      = ${s.taperAngle.toFixed(1)};         // deg
+split_vanes      = ${s.splitVanes ? "true" : "false"};
+vane_count       = ${s.vaneCount};
+
+$fn = ${s.latheSegs};
+
+module helical_thread(major_d, pitch, length, depth, flank_deg=60) {
+  turns = max(1, ceil(length / pitch) + 1);
+  steps_per_turn = max(24, $fn);
+  total_steps = turns * steps_per_turn;
+  root_r = max(0.5, major_d / 2 - depth);
+  crest_r = major_d / 2;
+  h_half = pitch * 0.36;
+
+  // Profile cross-section in (r, z) around pitch line, swept via hull/linear segments
+  intersection() {
+    translate([0, 0, 0])
+      cylinder(h = length, d = major_d + 0.02, $fn = $fn);
+    union() {
+      for (i = [0 : total_steps - 1]) {
+        a0 = i * 360 / steps_per_turn;
+        a1 = (i + 1) * 360 / steps_per_turn;
+        z0 = i * pitch / steps_per_turn;
+        z1 = (i + 1) * pitch / steps_per_turn;
+        hull() {
+          rotate([0, 0, a0]) translate([root_r, 0, z0])
+            rotate([90, 0, 0]) cylinder(h = 0.05, r = h_half, center = true, $fn = 6);
+          rotate([0, 0, a1]) translate([root_r, 0, z1])
+            rotate([90, 0, 0]) cylinder(h = 0.05, r = h_half, center = true, $fn = 6);
+        }
+      }
+    }
+  }
+}
+
+module nozzle_body() {
+  cone_top_z = ${prof.coneTopZ.toFixed(3)};
+  hex_top_z  = ${prof.hexTopZ.toFixed(3)};
+  neck_top_z = ${prof.neckTopZ.toFixed(3)};
+  hex_od     = hex_af / cos(30);
+
+  difference() {
+    union() {
+      // Tip cone
+      cylinder(h = max(0.5, cone_top_z), d1 = tip_flat_od, d2 = hex_od, $fn = $fn);
+      // Hex wrench flats
+      translate([0, 0, cone_top_z])
+        cylinder(h = max(0.5, hex_height), d = hex_od, $fn = 6);
+      // Neck relief
+      if (neck_relief > 0) {
+        translate([0, 0, hex_top_z])
+          cylinder(h = neck_relief, d = max(bore_id + 0.7, thread_major_od - thread_depth * 2), $fn = $fn);
+      }
+      // Threaded shank core + helical threads
+      translate([0, 0, neck_top_z]) {
+        cylinder(h = thread_length, d = max(bore_id + 0.7, thread_major_od - thread_depth * 1.4), $fn = $fn);
+        helical_thread(thread_major_od, thread_pitch, thread_length, thread_depth, thread_flank_deg);
+      }
+    }
+
+    // Orifice land
+    translate([0, 0, -0.1])
+      cylinder(h = land_length + 0.2, d = orifice_id, $fn = $fn);
+
+    // Internal melt taper
+    taper_h = max(0.6, (bore_id - orifice_id) / (2 * tan(taper_angle / 2)));
+    translate([0, 0, land_length])
+      cylinder(h = taper_h, d1 = orifice_id, d2 = bore_id, $fn = $fn);
+
+    // Melt-zone bore
+    translate([0, 0, land_length + taper_h - 0.05])
+      cylinder(h = overall_length - land_length - taper_h + 0.2, d = bore_id, $fn = $fn);
+
+    // Optional multi-channel divider vanes (leave central column intact)
+    if (split_vanes) {
+      for (k = [0 : vane_count - 1]) {
+        rotate([0, 0, k * 360 / vane_count])
+          translate([0, -0.35, land_length + taper_h])
+            cube([bore_id * 0.45, 0.7, max(1.0, bore_depth - taper_h)], center = false);
+      }
+    }
+  }
+}
+
+// Export: ${safeName}
+nozzle_body();
+`;
+      }
+
+      // ---------- Three.js Lathe + Fallback 2D Orbit View ----------
+      let threeState = null;
+      let wireMode = false;
+
+      function initThree() {
+        const container = document.getElementById("threeContainer");
+        const fallback = document.getElementById("fallbackCanvas");
+        if (!window.THREE) {
+          container.style.display = "none";
+          fallback.style.display = "block";
+          return;
+        }
+        try {
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(40, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 200);
+          camera.position.set(22, 16, 26);
+          camera.lookAt(0, 0, 0);
+
+          const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+          renderer.setSize(container.clientWidth, container.clientHeight);
+          container.innerHTML = "";
+          container.appendChild(renderer.domElement);
+
+          scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+          const key = new THREE.DirectionalLight(0xffffff, 1.4);
+          key.position.set(20, 35, 25);
+          scene.add(key);
+
+          const group = new THREE.Group();
+          scene.add(group);
+
+          let dragging = false, px = 0, py = 0;
+          renderer.domElement.addEventListener("pointerdown", (e) => { dragging = true; px = e.clientX; py = e.clientY; });
+          window.addEventListener("pointerup", () => { dragging = false; });
+          window.addEventListener("pointermove", (e) => {
+            if (!dragging) return;
+            group.rotation.y += (e.clientX - px) * 0.01;
+            group.rotation.x = clamp(group.rotation.x + (e.clientY - py) * 0.01, -1.2, 1.2);
+            px = e.clientX; py = e.clientY;
+          });
+
+          threeState = { scene, camera, renderer, group, container };
+          const animate = () => {
+            requestAnimationFrame(animate);
+            if (container.style.display !== "none") renderer.render(scene, camera);
+          };
+          animate();
+        } catch {
+          container.style.display = "none";
+          fallback.style.display = "block";
+        }
+      }
+
+      function render3D() {
+        const prof = buildProfile(state);
+        const matInfo = MATERIALS[state.material];
+
+        if (threeState) {
+          const { group, renderer, camera, container } = threeState;
+          renderer.setSize(container.clientWidth || 600, container.clientHeight || 400);
+          camera.aspect = (container.clientWidth || 600) / Math.max(1, container.clientHeight || 400);
+          camera.updateProjectionMatrix();
+
+          while (group.children.length) group.remove(group.children[0]);
+
+          const pts = prof.outer.map(([r, z]) => new THREE.Vector2(Math.max(0.01, r), z));
+          const geo = new THREE.LatheGeometry(pts, state.latheSegs);
+          geo.translate(0, -state.overallLen / 2, 0);
+          const mat = new THREE.MeshStandardMaterial({
+            color: matInfo.color,
+            metalness: 0.72,
+            roughness: state.surfaceFinish === "Polished" ? 0.18 : 0.45,
+            wireframe: wireMode
+          });
+          group.add(new THREE.Mesh(geo, mat));
+          return;
+        }
+
+        const canvas = document.getElementById("fallbackCanvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = canvas.clientWidth || 600;
+        canvas.height = canvas.clientHeight || 400;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height * 0.78);
+        ctx.strokeStyle = matInfo.color;
+        ctx.lineWidth = 2;
+        const sc = 14;
+        ctx.beginPath();
+        prof.outer.forEach(([r, z], i) => {
+          const x = r * sc, y = -z * sc;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ---------- Watertight STL Generator ----------
+      function buildLatheTriangles(s) {
+        const prof = buildProfile(s);
+        const segs = s.latheSegs;
+        const loop = [...prof.outer, ...prof.inner.slice(1, -1)];
+        const tris = [];
+
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          const c0 = Math.cos(a0), s0 = Math.sin(a0);
+          const c1 = Math.cos(a1), s1 = Math.sin(a1);
+
+          for (let j = 0; j < loop.length; j++) {
+            const [r0, z0] = loop[j];
+            const [r1, z1] = loop[(j + 1) % loop.length];
+            const p00 = [r0 * c0, r0 * s0, z0];
+            const p10 = [r0 * c1, r0 * s1, z0];
+            const p11 = [r1 * c1, r1 * s1, z1];
+            const p01 = [r1 * c0, r1 * s0, z1];
+            if (r0 > 0 || r1 > 0) {
+              tris.push([p00, p11, p10], [p00, p01, p11]);
+            }
+          }
+        }
+        return tris;
+      }
+
+      function computeNormal(a, b, c) {
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        return [nx / len, ny / len, nz / len];
+      }
+
+      function exportStl(binary) {
+        const tris = buildLatheTriangles(state);
+        const filename = `nozzle-${state.threadStandard}-${state.orificeDia.toFixed(2)}mm.stl`;
+        if (!binary) {
+          const lines = [`solid ${state.projectName.replace(/\W+/g, "_")}`];
+          for (const [a, b, c] of tris) {
+            const n = computeNormal(a, b, c);
+            lines.push(`  facet normal ${n[0]} ${n[1]} ${n[2]}`);
+            lines.push("    outer loop", `      vertex ${a[0]} ${a[1]} ${a[2]}`, `      vertex ${b[0]} ${b[1]} ${b[2]}`, `      vertex ${c[0]} ${c[1]} ${c[2]}`, "    endloop", "  endfacet");
+          }
+          lines.push("endsolid");
+          downloadBlob(lines.join("\n"), filename, "text/plain");
+          return;
+        }
+        const buf = new ArrayBuffer(84 + tris.length * 50);
+        const view = new DataView(buf);
+        view.setUint32(80, tris.length, true);
+        let off = 84;
+        for (const [a, b, c] of tris) {
+          const n = computeNormal(a, b, c);
+          for (const v of [n, a, b, c]) {
+            view.setFloat32(off, v[0], true);
+            view.setFloat32(off + 4, v[1], true);
+            view.setFloat32(off + 8, v[2], true);
+            off += 12;
+          }
+          view.setUint16(off, 0, true);
+          off += 2;
+        }
+        downloadBlob(buf, filename, "application/octet-stream");
+      }
+
+      function exportDxf() {
+        const prof = buildProfile(state);
+        const pts = [...prof.outer, ...prof.inner];
+        const out = ["0", "SECTION", "2", "ENTITIES", "0", "POLYLINE", "8", "NOZZLE_PROFILE", "66", "1", "70", "1"];
+        for (const [r, z] of pts) {
+          out.push("0", "VERTEX", "8", "NOZZLE_PROFILE", "10", r.toFixed(4), "20", z.toFixed(4), "30", "0.0");
+        }
+        out.push("0", "SEQEND", "0", "ENDSEC", "0", "EOF");
+        downloadBlob(out.join("\n"), `nozzle-${state.threadStandard}-${state.orificeDia.toFixed(2)}mm.dxf`, "application/dxf");
+      }
+
+      function exportCsv() {
+        const prof = buildProfile(state);
+        const eng = computeEngineering(state, prof);
+        const rows = [
+          ["Parameter", "Value", "Unit"],
+          ["Project", state.projectName, ""],
+          ["Thread_Standard", state.threadStandard, ""],
+          ["Thread_Form", state.threadForm, ""],
+          ["Thread_Major_OD", state.threadMajor, "mm"],
+          ["Thread_Pitch", state.threadPitch, "mm"],
+          ["Hex_AF", state.hexSize, "mm"],
+          ["Orifice_ID", state.orificeDia, "mm"],
+          ["Overall_Length", state.overallLen, "mm"],
+          ["Est_Flow_Ceiling", eng.flowCeiling.toFixed(2), "mm3/s"]
+        ];
+        downloadBlob(rows.map(r => r.join(",")).join("\n"), `nozzle-${state.orificeDia.toFixed(2)}mm.csv`, "text/csv");
+      }
+
+      function downloadBlob(data, filename, mime) {
+        const blob = new Blob([data], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // ---------- UI Sync & Inspector ----------
+      const BINDINGS = [
+        ["threadMajor", "threadMajorNum", "threadMajor", 4.0, 14.0, 3],
+        ["threadPitch", "threadPitchNum", "threadPitch", 0.5, 2.5, 3],
+        ["threadLen", "threadLenNum", "threadLen", 2.0, 16.0, 2],
+        ["neckRelief", "neckReliefNum", "neckRelief", 0.0, 4.0, 2],
+        ["hexSize", "hexSizeNum", "hexSize", 5.0, 16.0, 2],
+        ["hexHeight", "hexHeightNum", "hexHeight", 1.5, 8.0, 2],
+        ["orificeDia", "orificeDiaNum", "orificeDia", 0.10, 3.00, 3],
+        ["landLen", "landLenNum", "landLen", 0.20, 2.50, 2],
+        ["coneAngle", "coneAngleNum", "coneAngle", 30, 120, 0, true],
+        ["tipFlatOd", "tipFlatOdNum", "tipFlatOd", 0.4, 4.5, 2],
+        ["overallLen", "overallLenNum", "overallLen", 8.0, 35.0, 2],
+        ["taperAngle", "taperAngleNum", "taperAngle", 15, 90, 0, true],
+        ["boreDia", "boreDiaNum", "boreDia", 1.2, 5.0, 2],
+        ["boreDepth", "boreDepthNum", "boreDepth", 2.0, 24.0, 2]
+      ];
+
+      function syncInputs() {
+        document.getElementById("projectName").value = state.projectName;
+        document.getElementById("presetSelect").value = state.preset;
+        document.getElementById("threadStandard").value = state.threadStandard;
+        document.getElementById("threadForm").value = state.threadForm;
+        document.getElementById("tipFlatOverrideToggle").checked = state.tipFlatOverride;
+        document.getElementById("splitVanes").checked = state.splitVanes;
+        document.getElementById("vaneCount").value = String(state.vaneCount);
+        document.getElementById("surfaceFinish").value = state.surfaceFinish;
+        document.getElementById("material").value = state.material;
+        document.getElementById("latheSegs").value = String(state.latheSegs);
+        document.getElementById("mfgNotes").value = state.notes;
+
+        document.querySelectorAll("[data-unit-lbl]").forEach(el => { el.textContent = unit; });
+        document.getElementById("unitMm").classList.toggle("active", unit === "mm");
+        document.getElementById("unitIn").classList.toggle("active", unit === "in");
+
+        for (const [rangeId, numId, key, minMm, maxMm, dec, isDeg] of BINDINGS) {
+          const r = document.getElementById(rangeId);
+          const n = document.getElementById(numId);
+          const minD = isDeg ? minMm : toDisp(minMm);
+          const maxD = isDeg ? maxMm : toDisp(maxMm);
+          const valD = isDeg ? state[key] : toDisp(state[key]);
+          r.min = minD; r.max = maxD; r.value = valD;
+          n.min = minD; n.max = maxD; n.value = valD.toFixed(dec);
+          if (key === "tipFlatOd") {
+            r.disabled = !state.tipFlatOverride;
+            n.disabled = !state.tipFlatOverride;
+          }
+        }
+      }
+
+      function renderInspector() {
+        const prof = buildProfile(state);
+        const eng = computeEngineering(state, prof);
+        const mat = eng.mat;
+
+        document.getElementById("threadMeta").innerHTML =
+          `Form: ${prof.form.label} · Flank: ${prof.form.flankAngleDeg}°<br>Minor Ø: ${fmt(prof.threadMinorR * 2, 3)} · Depth: ${fmt(prof.threadDepth, 3)}`;
+
+        document.getElementById("materialMeta").innerHTML =
+          `k: ${mat.k} W/m·K · ${mat.hardness}<br>Max: ${mat.maxTemp}°C · Mach: ${mat.machinability}`;
+
+        document.getElementById("metricsGrid").innerHTML = `
+          <div class="metric"><div class="k">Orifice Wall</div><div class="v">${fmt(eng.orificeWall)}</div></div>
+          <div class="metric"><div class="k">Root Wall</div><div class="v">${fmt(eng.threadRootWall)}</div></div>
+          <div class="metric"><div class="k">Flow Ceiling</div><div class="v">${eng.flowCeiling.toFixed(1)} mm³/s</div></div>
+          <div class="metric"><div class="k">Est. Mass</div><div class="v">${eng.massG.toFixed(2)} g</div></div>
+        `;
+
+        document.getElementById("alertsList").innerHTML = eng.alerts
+          .map(a => `<div class="alert ${a.lvl === "ok" ? "" : a.lvl}">${a.msg}</div>`)
+          .join("");
+
+        const tempHint = mat.abrasiveSafe ? 235 : 215;
+        document.getElementById("gcodeSnippet").textContent =
+`; NozzleForge: ${state.projectName}
+; Thread: ${THREAD_PRESETS[state.threadStandard]?.label || "Custom"} (${state.threadForm})
+M104 S${tempHint} ; ${mat.name} (${state.surfaceFinish})
+; Orifice: ${state.orificeDia.toFixed(2)}mm | MaxFlow: ${eng.flowCeiling.toFixed(1)} mm3/s
+SET_PRESSURE_ADVANCE ADVANCE=0.04`;
+
+        document.getElementById("hudReadout").textContent =
+          `${THREAD_PRESETS[state.threadStandard]?.label || "Custom"} | Ø ${fmt(state.orificeDia)} | L ${fmt(state.overallLen)} | MIN WALL ${fmt(eng.minWall)}`;
+      }
+
+      let regenTimer = null;
+      function scheduleUpdate(save = true) {
+        state = sanitizeState(state);
+        syncInputs();
+        renderSvg();
+        renderInspector();
+        clearTimeout(regenTimer);
+        regenTimer = setTimeout(() => {
+          render3D();
+          if (save) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+          }
+        }, 40);
+      }
+
+      // ---------- Wire Events ----------
+      for (const [rangeId, numId, key, , , , isDeg] of BINDINGS) {
+        const onChange = (e) => {
+          const raw = parseFloat(e.target.value);
+          state[key] = isDeg ? raw : fromDisp(raw);
+          state.preset = "custom";
+          if (key === "threadMajor" || key === "threadPitch" || key === "threadLen" || key === "hexSize") {
+            state.threadStandard = "custom";
+          }
+          scheduleUpdate();
+        };
+        document.getElementById(rangeId).addEventListener("input", onChange);
+        document.getElementById(numId).addEventListener("change", onChange);
+      }
+
+      document.getElementById("presetSelect").addEventListener("change", (e) => {
+        const p = PRESETS[e.target.value];
+        if (!p) return;
+        state = sanitizeState({ ...p, preset: e.target.value, latheSegs: state.latheSegs });
+        scheduleUpdate();
+      });
+
+      document.getElementById("threadStandard").addEventListener("change", (e) => {
+        const std = e.target.value;
+        state.threadStandard = std;
+        const preset = THREAD_PRESETS[std];
+        if (preset && std !== "custom") {
+          state.threadForm = preset.form;
+          state.threadMajor = preset.threadMajor;
+          state.threadPitch = preset.threadPitch;
+          state.threadLen = preset.threadLen;
+          state.neckRelief = preset.neckRelief;
+          state.hexSize = preset.hexSize;
+          state.hexHeight = preset.hexHeight;
+        }
+        state.preset = "custom";
+        scheduleUpdate();
+      });
+
+      document.getElementById("threadForm").addEventListener("change", (e) => {
+        state.threadForm = e.target.value;
+        state.threadStandard = "custom";
+        state.preset = "custom";
+        scheduleUpdate();
+      });
+
+      ["tipFlatOverrideToggle", "splitVanes"].forEach(id => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          if (id === "tipFlatOverrideToggle") state.tipFlatOverride = e.target.checked;
+          if (id === "splitVanes") state.splitVanes = e.target.checked;
+          scheduleUpdate();
+        });
+      });
+
+      ["projectName", "vaneCount", "surfaceFinish", "material", "latheSegs", "mfgNotes"].forEach(id => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          const map = { projectName: "projectName", vaneCount: "vaneCount", surfaceFinish: "surfaceFinish", material: "material", latheSegs: "latheSegs", mfgNotes: "notes" };
+          state[map[id]] = e.target.value;
+          scheduleUpdate();
+        });
+      });
+
+      document.getElementById("unitMm").addEventListener("click", () => { unit = "mm"; scheduleUpdate(false); });
+      document.getElementById("unitIn").addEventListener("click", () => { unit = "in"; scheduleUpdate(false); });
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        state = sanitizeState({ ...PRESETS.mk8_brass_04, preset: "mk8_brass_04" });
+        scheduleUpdate();
+      });
+
+      // Tabs
+      const tabSvg = document.getElementById("tabSvg");
+      const tab3d = document.getElementById("tab3d");
+      const svgEl = document.getElementById("svgViewport");
+      const threeEl = document.getElementById("threeContainer");
+      const wireBtn = document.getElementById("toggleWireBtn");
+      const camBtn = document.getElementById("resetCamBtn");
+
+      tabSvg.addEventListener("click", () => {
+        tabSvg.classList.add("active"); tab3d.classList.remove("active");
+        svgEl.style.display = "block"; threeEl.style.display = "none";
+        wireBtn.style.display = "none"; camBtn.style.display = "none";
+      });
+      tab3d.addEventListener("click", () => {
+        tab3d.classList.add("active"); tabSvg.classList.remove("active");
+        svgEl.style.display = "none"; threeEl.style.display = "block";
+        wireBtn.style.display = "inline-flex"; camBtn.style.display = "inline-flex";
+        render3D();
+      });
+      wireBtn.addEventListener("click", () => {
+        wireMode = !wireMode;
+        wireBtn.textContent = `Wireframe: ${wireMode ? "ON" : "OFF"}`;
+        render3D();
+      });
+      camBtn.addEventListener("click", () => {
+        if (threeState) {
+          threeState.group.rotation.set(0, 0, 0);
+          threeState.camera.position.set(22, 16, 26);
+        }
+      });
+
+      // Export & JSON Import
+      const dd = document.getElementById("exportDropdown");
+      document.getElementById("exportToggle").addEventListener("click", (e) => {
+        e.stopPropagation();
+        dd.classList.toggle("open");
+      });
+      window.addEventListener("click", () => dd.classList.remove("open"));
+
+      dd.querySelectorAll("[data-export]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const kind = btn.dataset.export;
+          if (kind === "scad") {
+            downloadBlob(generateOpenScad(state), `nozzle-${state.threadStandard}-${state.orificeDia.toFixed(2)}mm.scad`, "text/plain");
+          } else if (kind === "stl-bin") exportStl(true);
+          else if (kind === "stl-asc") exportStl(false);
+          else if (kind === "dxf") exportDxf();
+          else if (kind === "csv") exportCsv();
+          else if (kind === "json") downloadBlob(JSON.stringify(state, null, 2), `${state.preset}.json`, "application/json");
+          else if (kind === "svg") {
+            const src = new XMLSerializer().serializeToString(document.getElementById("svgViewport"));
+            downloadBlob(src, `nozzle-${state.orificeDia.toFixed(2)}mm.svg`, "image/svg+xml");
+          } else if (kind === "print") {
+            const prof = buildProfile(state);
+            const eng = computeEngineering(state, prof);
+            document.getElementById("printSheet").innerHTML = `
+              <h1>${state.projectName} — NozzleForge Spec Sheet</h1>
+              <p>Thread: ${THREAD_PRESETS[state.threadStandard]?.label || "Custom"} (${prof.form.label}) | Material: ${eng.mat.name} | Finish: ${state.surfaceFinish}</p>
+              <table>
+                <tr><th>Orifice ID</th><td>${state.orificeDia.toFixed(2)} mm</td><th>Major / Pitch</th><td>${state.threadMajor.toFixed(3)} / ${state.threadPitch.toFixed(3)} mm</td></tr>
+                <tr><th>Overall Length</th><td>${state.overallLen.toFixed(2)} mm</td><th>Hex AF</th><td>${state.hexSize.toFixed(2)} mm</td></tr>
+                <tr><th>Min Wall</th><td>${eng.minWall.toFixed(2)} mm</td><th>Est. Max Flow</th><td>${eng.flowCeiling.toFixed(1)} mm³/s</td></tr>
+              </table>
+              <p><strong>Notes:</strong> ${state.notes || "—"}</p>
+            `;
+            window.print();
+          }
+        });
+      });
+
+      document.getElementById("importJsonBtn").addEventListener("click", () => document.getElementById("jsonFileInput").click());
+      document.getElementById("jsonFileInput").addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          state = sanitizeState(parsed);
+          scheduleUpdate();
+        } catch {
+          alert("Invalid JSON spec file.");
+        }
+        e.target.value = "";
+      });
+
+      // Boot
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) state = sanitizeState(JSON.parse(saved));
+      } catch {}
+      initThree();
+      scheduleUpdate(false);
+    })();
+  </script>
+</body>
+</html>
